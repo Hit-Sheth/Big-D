@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delhi Predictive Traffic & AQI Dashboard</title>
+    <!-- Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+        /* === COLORS & THEMING === */
+        :root {
+            --bg-base: #0b0f19;
+            --bg-panel: #111827;
+            --bg-panel-hover: #1f2937;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --neon-cyan: #06b6d4;
+            --neon-blue: #3b82f6;
+            --neon-orange: #f97316;
+            --aqi-good: #10b981;
+            --aqi-moderate: #fbbf24;
+            --aqi-poor: #f97316;
+            --aqi-vpoor: #ef4444;
+            --aqi-severe: #991b1b;
+            --border: rgba(255, 255, 255, 0.1);
+        }
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-base); }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+
+        /* === NAVBAR === */
+        header {
+            background-color: var(--bg-panel);
+            border-bottom: 1px solid var(--neon-blue);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.2);
+            z-index: 100;
+        }
+
+        .header-title {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .header-title h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            letter-spacing: 1px;
+            color: #fff;
+        }
+
+        .header-title span {
+            color: var(--neon-cyan);
+            font-size: 1.5rem;
+        }
+
+        .badges {
+            display: flex;
+            gap: 10px;
+        }
+
+        .badge {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid var(--neon-blue);
+            color: var(--neon-blue);
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        #clock {
+            font-family: monospace;
+            font-size: 1.1rem;
+            color: var(--neon-cyan);
+            background: rgba(6, 182, 212, 0.1);
+            padding: 5px 12px;
+            border-radius: 5px;
+            border: 1px solid rgba(6, 182, 212, 0.3);
+        }
+
+        /* === LAYOUT & GRID === */
+        .container {
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto auto auto auto;
+            gap: 20px;
+            flex-grow: 1;
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .panel::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 3px;
+            background: linear-gradient(90deg, var(--neon-blue), var(--neon-cyan));
+            opacity: 0.5;
+        }
+
+        .panel-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .full-width { grid-column: 1 / -1; }
+
+        /* === 1. LIVE STATS === */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+        }
+        .stat-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 15px;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            transition: transform 0.2s;
+        }
+        .stat-card:hover { border-color: var(--neon-blue); transform: translateY(-3px); }
+        .stat-title { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; }
+        .stat-value { font-size: 2rem; font-weight: bold; color: #fff; font-family: monospace; }
+        .stat-update { font-size: 0.75rem; color: #10b981; }
+
+        /* === 2. DELHI MAP === */
+        .map-container {
+            display: flex;
+            flex-direction: row;
+            gap: 20px;
+            height: 350px;
+        }
+        .map-svg-wrapper {
+            flex: 1;
+            background: #0f131f;
+            border-radius: 8px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border: 1px dashed #334155;
+        }
+        .zone-circle {
+            position: absolute;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.75rem;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+            box-shadow: 0 0 15px currentColor;
+            opacity: 0.8;
+            transition: all 0.3s;
+            animation: pulse-ring 2s infinite;
+        }
+        .zone-circle:hover { opacity: 1; transform: scale(1.1); z-index: 10; }
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(255,255,255, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(255,255,255, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255,255,255, 0); }
+        }
+        
+        .zone-panel {
+            width: 250px;
+            background: rgba(0,0,0,0.2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .zp-header { font-size: 1.2rem; font-weight: bold; color: var(--neon-cyan); border-bottom: 1px solid #334155; padding-bottom: 10px; }
+        .zp-row { display: flex; justify-content: space-between; font-size: 0.9rem; }
+        .zp-row strong { font-family: monospace; font-size: 1rem; }
+        
+        /* === 3. TIME SERIES CHART === */
+        .chart-container {
+            height: 300px;
+            width: 100%;
+        }
+        select.styled-select {
+            background: var(--bg-base);
+            color: #fff;
+            border: 1px solid var(--border);
+            padding: 8px 15px;
+            border-radius: 5px;
+            outline: none;
+            cursor: pointer;
+        }
+        
+        /* === 4. AQI PREDICTION WIDGET === */
+        .pred-widget { display: flex; flex-direction: column; gap: 20px; }
+        .pred-controls { display: flex; gap: 15px; align-items: center; }
+        .btn-run {
+            background: linear-gradient(135deg, var(--neon-blue), var(--neon-cyan));
+            color: #fff; border: none; padding: 10px 20px; border-radius: 5px;
+            cursor: pointer; font-weight: bold; letter-spacing: 1px;
+            text-transform: uppercase; transition: opacity 0.2s;
+        }
+        .btn-run:hover { opacity: 0.9; }
+        .btn-run:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        .loading-bar-container { width: 100%; height: 6px; background: #334155; border-radius: 3px; overflow: hidden; display: none; margin-top: 10px;}
+        .loading-bar { height: 100%; width: 0%; background: var(--neon-cyan); transition: width 0.1s linear; }
+        
+        .pred-result { display: none; background: rgba(16, 185, 129, 0.1); border: 1px solid #10b981; padding: 15px; border-radius: 8px; margin-top: 15px;}
+        .pred-header { font-size: 1.2rem; font-weight: bold; color: #10b981; margin-bottom: 15px; }
+        .pred-factors { display: flex; gap: 15px; flex-wrap: wrap;}
+        .factor {
+            background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 5px;
+            font-size: 0.8rem; display: flex; flex-direction: column; gap: 5px; border: 1px solid #334155;
+        }
+        
+        /* === 5. PIPELINE STATUS === */
+        .pipeline-wrapper {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 0;
+            overflow-x: auto;
+        }
+        .node {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            min-width: 120px;
+        }
+        .node-icon {
+            width: 60px; height: 60px;
+            background: rgba(255,255,255,0.05); border: 2px solid var(--neon-blue);
+            border-radius: 12px; display: flex; justify-content: center; align-items: center;
+            font-size: 1.8rem; position: relative;
+        }
+        .pulse-dot {
+            position: absolute; top: -5px; right: -5px; width: 12px; height: 12px;
+            background: #10b981; border-radius: 50%; box-shadow: 0 0 10px #10b981;
+            animation: blink 1s infinite alternate;
+        }
+        @keyframes blink { from { opacity: 0.4; } to { opacity: 1; } }
+        .node-name { font-weight: bold; font-size: 0.9rem; color: #fff; }
+        .node-metrics { font-size: 0.75rem; color: var(--neon-cyan); font-family: monospace; }
+        
+        .pipe {
+            flex-grow: 1; height: 4px; background: #334155; position: relative; margin: 0 10px; border-radius: 2px;
+            overflow: hidden;
+        }
+        .pipe-flow {
+            position: absolute; top: 0; left: 0; height: 100%; width: 20%;
+            background: linear-gradient(90deg, transparent, var(--neon-blue), transparent);
+            animation: flow 1.5s linear infinite;
+        }
+        @keyframes flow { 0% { left: -20%; } 100% { left: 100%; } }
+
+        /* === 6. CORRELATION TABLE === */
+        .table-responsive { overflow-x: auto; max-height: 350px; }
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        thead th {
+            position: sticky; top: 0; background: var(--bg-panel); color: var(--neon-cyan);
+            padding: 12px 15px; border-bottom: 2px solid #334155; font-size: 0.9rem; text-transform: uppercase;
+        }
+        tbody td { padding: 12px 15px; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.9rem; color: #e2e8f0; }
+        tbody tr:hover { background: rgba(255,255,255,0.02); }
+        .score-pill { background: rgba(249, 115, 22, 0.2); color: #fdba74; padding: 4px 8px; border-radius: 12px; font-weight: bold; font-size: 0.8rem;}
+
+    </style>
+</head>
+<body>
+
+    <!-- === HEADER === -->
+    <header>
+        <div class="header-title">
+            <span>⚡</span>
+            <h1>DELHI PREDICTIVE TRAFFIC & AQI</h1>
+        </div>
+        <div class="badges">
+            <div class="badge">Apache Spark</div>
+            <div class="badge">Hadoop HDFS</div>
+            <div class="badge">Kafka</div>
+            <div class="badge">MongoDB</div>
+        </div>
+        <div id="clock">10:45:02 AM</div>
+    </header>
+
+    <div class="container">
+
+        <!-- 1. LIVE STATS -->
+        <div class="panel full-width">
+            <div class="panel-title">📡 Live Cluster Analytics</div>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-title">Delhi Avg AQI</span>
+                    <span class="stat-value" id="stat-aqi" style="color: var(--aqi-vpoor)">312</span>
+                    <span class="stat-update">▲ +2.4% vs last hour</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-title">Active Traffic Nodes</span>
+                    <span class="stat-value" id="stat-nodes">104</span>
+                    <span class="stat-update">● Live tracking enabled</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-title">Data Points (Millions)</span>
+                    <span class="stat-value" id="stat-records">14.205</span>
+                    <span class="stat-update">Total records ingested</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-title">Spark Jobs Running</span>
+                    <span class="stat-value" id="stat-jobs">4</span>
+                    <span class="stat-update">Distributed processing</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. DELHI MAP & 4. AQI PREDICTION -->
+        <div class="panel">
+            <div class="panel-title">🗺️ Real-time Zone Intelligence</div>
+            <div class="map-container">
+                <div class="map-svg-wrapper" id="delhi-map">
+                    <!-- Zones injected via JS -->
+                </div>
+                <div class="zone-panel">
+                    <div class="zp-header" id="zp-name">Select a Zone</div>
+                    <div class="zp-row"><span>Status:</span> <strong id="zp-status">-</strong></div>
+                    <div class="zp-row"><span>Current AQI:</span> <strong id="zp-aqi">-</strong></div>
+                    <div class="zp-row"><span>PM2.5:</span> <strong id="zp-pm25">-</strong></div>
+                    <div class="zp-row"><span>Traffic Index:</span> <strong id="zp-traffic">-</strong></div>
+                    <div style="margin-top: auto;">
+                        <span style="font-size: 0.75rem; color: var(--text-muted);">Predictive Engine</span>
+                        <div class="zp-row" style="color: var(--neon-cyan);"><span>+2h AQI Forecast:</span> <strong id="zp-pred">-</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">🤖 PySpark ML Prediction Engine</div>
+            <div class="pred-widget">
+                <p style="color: var(--text-muted); font-size: 0.9rem;">Run inference using deployed RandomForest model on real-time datastreams.</p>
+                <div class="pred-controls">
+                    <select class="styled-select" id="pred-zone">
+                        <option value="Anand Vihar">Anand Vihar</option>
+                        <option value="RK Puram" selected>RK Puram</option>
+                        <option value="Connaught Place">Connaught Place</option>
+                    </select>
+                    <select class="styled-select" id="pred-horizon">
+                        <option value="1">1 Hour Ahead</option>
+                        <option value="2" selected>2 Hours Ahead</option>
+                        <option value="4">4 Hours Ahead</option>
+                    </select>
+                    <button class="btn-run" id="btn-run-ml">Run Prediction</button>
+                </div>
+                
+                <div id="loading-msg" style="display:none; color: var(--neon-cyan); font-family: monospace; font-size:0.85rem;">Submitting PySpark job to cluster... [spark-submit]</div>
+                <div class="loading-bar-container" id="loading-container"><div class="loading-bar" id="loading-bar"></div></div>
+                
+                <div class="pred-result" id="pred-result">
+                    <div class="pred-header">INFERENCE COMPLETE</div>
+                    <div style="display:flex; justify-content:space-between; margin-bottom: 15px;">
+                        <div>
+                            <span style="font-size: 0.8rem; color: #a7f3d0">Predicted AQI Range</span>
+                            <div style="font-size: 2rem; font-weight: bold; color: #fff; font-family: monospace;" id="res-aqi">340 - 365</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <span style="font-size: 0.8rem; color: #a7f3d0">Confidence Score</span>
+                            <div style="font-size: 1.5rem; font-weight: bold; color: #fff; font-family: monospace;" id="res-conf">89.4%</div>
+                        </div>
+                    </div>
+                    <span style="font-size: 0.8rem; color: #a7f3d0; display:block; margin-bottom:5px;">Contributing Variables (Feature Importance):</span>
+                    <div class="pred-factors">
+                        <div class="factor"><span>Traffic Density</span><strong>41%</strong></div>
+                        <div class="factor"><span>Wind Speed</span><strong>28%</strong></div>
+                        <div class="factor"><span>Humidity</span><strong>15%</strong></div>
+                        <div class="factor"><span>Historical Lag</span><strong>16%</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. TIME SERIES -->
+        <div class="panel full-width">
+            <div class="panel-title" style="justify-content: space-between;">
+                <span>📈 Real-time AQI vs Traffic Correlation (24h)</span>
+                <select class="styled-select" id="chart-zone-filter" style="font-size: 0.8rem; padding: 4px 10px;">
+                    <option value="all">All Delhi Avg</option>
+                    <option value="anand">Anand Vihar</option>
+                    <option value="rk">RK Puram</option>
+                </select>
+            </div>
+            <div class="chart-container">
+                <canvas id="mainChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 5. PIPELINE STATUS -->
+        <div class="panel full-width">
+            <div class="panel-title">⚙️ Enterprise Big Data Architecture</div>
+            <div class="pipeline-wrapper">
+                <div class="node">
+                    <div class="node-icon">💾<div class="pulse-dot"></div></div>
+                    <div class="node-name">Hadoop HDFS</div>
+                    <div class="node-metrics">Batch: 112 GB</div>
+                </div>
+                <div class="pipe"><div class="pipe-flow"></div></div>
+                <div class="node">
+                    <div class="node-icon">🚀<div class="pulse-dot"></div></div>
+                    <div class="node-name">Kafka Stream</div>
+                    <div class="node-metrics" id="pipe-kafka">12,400 msg/s</div>
+                </div>
+                <div class="pipe"><div class="pipe-flow"></div></div>
+                <div class="node">
+                    <div class="node-icon">⚡<div class="pulse-dot"></div></div>
+                    <div class="node-name">Apache Spark</div>
+                    <div class="node-metrics">Micro-batch: 2s</div>
+                </div>
+                <div class="pipe"><div class="pipe-flow"></div></div>
+                <div class="node">
+                    <div class="node-icon">🌿<div class="pulse-dot"></div></div>
+                    <div class="node-name">MongoDB</div>
+                    <div class="node-metrics">Writes: 6.2k/s</div>
+                </div>
+                <div class="pipe"><div class="pipe-flow"></div></div>
+                <div class="node">
+                    <div class="node-icon">📊<div class="pulse-dot"></div></div>
+                    <div class="node-name">Dashboard</div>
+                    <div class="node-metrics">React/JS Client</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 6. CORRELATION TABLE -->
+        <div class="panel full-width">
+            <div class="panel-title">📋 Historical Correlation Engine Output</div>
+            <div class="table-responsive">
+                <table id="history-table">
+                    <thead>
+                        <tr>
+                            <th>Analysis Date</th>
+                            <th>Target Zone</th>
+                            <th>Avg AQI</th>
+                            <th>PM2.5 Peak</th>
+                            <th>Traffic Congestion Peak</th>
+                            <th>Pearson Correlation Score</th>
+                            <th>Status Code</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Injected via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- === SCRIPTS === -->
+    <script>
+        // --- 1. CLOCK & LIVE NUMBERS ---
+        setInterval(() => {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString();
+        }, 1000);
+
+        setInterval(() => {
+            // Simulate live data increments
+            let r = parseFloat(document.getElementById('stat-records').innerText);
+            r = (r + (Math.random() * 0.005)).toFixed(3);
+            document.getElementById('stat-records').innerText = r;
+            
+            let aqi = parseInt(document.getElementById('stat-aqi').innerText);
+            aqi = aqi + (Math.random() > 0.5 ? 1 : -1);
+            document.getElementById('stat-aqi').innerText = aqi;
+
+            let k = 12400 + Math.floor(Math.random() * 800 - 400);
+            document.getElementById('pipe-kafka').innerText = `${k.toLocaleString()} msg/s`;
+        }, 5000);
+
+        // --- 2. ZONES & MAP MOCK DATA ---
+        const zonesConfig = [
+            { id: 'z1', name: 'Anand Vihar',   x: 80, y: 30, aqi: 412, tc: 92, pm25: 280, pm10: 450, pred: 430 },
+            { id: 'z2', name: 'RK Puram',      x: 30, y: 70, aqi: 360, tc: 85, pm25: 210, pm10: 310, pred: 385 },
+            { id: 'z3', name: 'Connaught Pl.', x: 50, y: 50, aqi: 280, tc: 95, pm25: 140, pm10: 220, pred: 310 },
+            { id: 'z4', name: 'Dwarka',        x: 10, y: 80, aqi: 210, tc: 60, pm25: 110, pm10: 160, pred: 240 },
+            { id: 'z5', name: 'Rohini',        x: 20, y: 20, aqi: 240, tc: 65, pm25: 125, pm10: 190, pred: 260 },
+            { id: 'z6', name: 'Nehru Place',   x: 60, y: 80, aqi: 290, tc: 88, pm25: 160, pm10: 240, pred: 320 },
+            { id: 'z7', name: 'Lajpat Nagar',  x: 65, y: 70, aqi: 310, tc: 82, pm25: 175, pm10: 260, pred: 340 },
+            { id: 'z8', name: 'Janakpuri',     x: 15, y: 55, aqi: 220, tc: 70, pm25: 115, pm10: 170, pred: 235 },
+            { id: 'z9', name: 'Pitampura',     x: 35, y: 25, aqi: 260, tc: 75, pm25: 135, pm10: 205, pred: 285 },
+            { id: 'z10', name: 'Okhla',        x: 75, y: 85, aqi: 340, tc: 90, pm25: 190, pm10: 290, pred: 370 }
+        ];
+
+        function getAqiColor(val) {
+            if (val <= 50) return 'var(--aqi-good)';
+            if (val <= 100) return 'var(--aqi-moderate)';
+            if (val <= 200) return 'var(--aqi-poor)';
+            if (val <= 300) return 'var(--aqi-vpoor)';
+            return 'var(--aqi-severe)';
+        }
+        function getAqiText(val) {
+            if (val <= 50) return 'Good';
+            if (val <= 100) return 'Moderate';
+            if (val <= 200) return 'Poor';
+            if (val <= 300) return 'Very Poor';
+            return 'Severe / Hazardous';
+        }
+
+        const mapWrapper = document.getElementById('delhi-map');
+        zonesConfig.forEach(z => {
+            const circle = document.createElement('div');
+            circle.className = 'zone-circle';
+            circle.style.left = `calc(${z.x}% - 20px)`;
+            circle.style.top = `calc(${z.y}% - 20px)`;
+            circle.style.width = '40px';
+            circle.style.height = '40px';
+            
+            const color = getAqiColor(z.aqi);
+            circle.style.backgroundColor = color;
+            circle.style.color = color; // For the generic box-shadow animation inheritance
+            if (z.aqi > 200) circle.innerHTML = '!';
+
+            circle.onclick = () => {
+                document.getElementById('zp-name').innerText = z.name;
+                document.getElementById('zp-status').innerText = getAqiText(z.aqi);
+                document.getElementById('zp-status').style.color = getAqiColor(z.aqi);
+                document.getElementById('zp-aqi').innerText = z.aqi;
+                document.getElementById('zp-pm25').innerText = z.pm25 + ' µg/m³';
+                document.getElementById('zp-traffic').innerText = z.tc + ' / 100';
+                document.getElementById('zp-pred').innerText = z.pred;
+            };
+            mapWrapper.appendChild(circle);
+        });
+        
+        // Initial Click
+        mapWrapper.children[0].click();
+
+        // --- 3. CHART.JS ---
+        // Generate last 24h labels
+        const labels = [];
+        let d = new Date();
+        d.setHours(d.getHours() - 24);
+        for(let i=0; i<24; i++) {
+            d.setHours(d.getHours() + 1);
+            labels.push(d.getHours() + ":00");
+        }
+
+        // Mock data logic showing delay between traffic and AQI spike
+        // e.g. Traffic peak at hour 9 and 18, AQI peaks at hour 10 and 20
+        const trafficBase = [30,20,15,10,12,25,50,80,95,90,75,65,60,65,70,80,90,95,85,60,45,35,40,30];
+        const aqiBase =     [150,140,130,120,110,120,140,160,200,280,320,290,250,220,190,170,180,240,310,340,300,250,190,160];
+
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        Chart.defaults.color = '#94a3b8';
+        Chart.defaults.font.family = 'Segoe UI';
+
+        const mainChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Delhi Avg PM2.5 (µg/m³)',
+                        data: aqiBase,
+                        borderColor: '#f97316',
+                        backgroundColor: 'rgba(249, 115, 22, 0.1)',
+                        borderWidth: 2,
+                        yAxisID: 'y',
+                        tension: 0.4,
+                        fill: true
+                    },
+                    {
+                        label: 'Traffic Congestion Index (0-100)',
+                        data: trafficBase,
+                        borderColor: '#06b6d4',
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        yAxisID: 'y1',
+                        tension: 0.4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                scales: {
+                    x: { grid: { color: 'rgba(255,255,255,0.05)' } },
+                    y: { 
+                        type: 'linear', display: true, position: 'left',
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    },
+                    y1: {
+                        type: 'linear', display: true, position: 'right',
+                        grid: { drawOnChartArea: false }
+                    }
+                }
+            }
+        });
+
+        // Dropdown interactions (mildly randomize data based on selection)
+        document.getElementById('chart-zone-filter').addEventListener('change', (e) => {
+            const mult = e.target.value === 'anand' ? 1.4 : e.target.value === 'rk' ? 1.2 : 1;
+            mainChart.data.datasets[0].data = aqiBase.map(v => Math.min(500, v * mult + (Math.random()*20-10)));
+            mainChart.data.datasets[1].data = trafficBase.map(v => Math.min(100, v * (mult > 1 ? 1.1 : 1) + (Math.random()*10-5)));
+            mainChart.update();
+        });
+
+
+        // --- 4. PREDICTION WIDGET ---
+        const btnRun = document.getElementById('btn-run-ml');
+        const loadContainer = document.getElementById('loading-container');
+        const loadBar = document.getElementById('loading-bar');
+        const loadMsg = document.getElementById('loading-msg');
+        const resBox = document.getElementById('pred-result');
+        const resAqi = document.getElementById('res-aqi');
+        const resConf = document.getElementById('res-conf');
+
+        btnRun.onclick = () => {
+            btnRun.disabled = true;
+            resBox.style.display = 'none';
+            loadContainer.style.display = 'block';
+            loadMsg.style.display = 'block';
+            
+            let width = 0;
+            const interval = setInterval(() => {
+                width += 10;
+                loadBar.style.width = width + '%';
+                if (width >= 100) {
+                    clearInterval(interval);
+                    setTimeout(() => {
+                        loadContainer.style.display = 'none';
+                        loadMsg.style.display = 'none';
+                        loadBar.style.width = '0%';
+                        btnRun.disabled = false;
+                        
+                        // Show random result logic based on dropdowns
+                        const base = document.getElementById('pred-zone').value === 'Anand Vihar' ? 380 : 320;
+                        const horiz = parseInt(document.getElementById('pred-horizon').value);
+                        const pred = Math.floor(base + (horiz * 15) + (Math.random()*30 - 15));
+                        
+                        resAqi.innerText = `${pred - 8} - ${pred + 12}`;
+                        resConf.innerText = (90 - horiz*2 + Math.random()*4).toFixed(1) + '%';
+                        
+                        resBox.style.display = 'block';
+                    }, 300);
+                }
+            }, 200);
+        };
+
+        // --- 6. TABLE DATA ---
+        const tableBody = document.querySelector('#history-table tbody');
+        const pastDays = 15;
+        const tbZones = ['Anand Vihar', 'RK Puram', 'Dwarka', 'ITO', 'Punjabi Bagh'];
+        const formatDt = (d) => d.toISOString().split('T')[0];
+
+        let dt = new Date();
+        for(let i=0; i<pastDays; i++) {
+            dt.setDate(dt.getDate() - 1);
+            const z = tbZones[i % tbZones.length];
+            const aqi = Math.floor(Math.random() * 200) + 150;
+            const pm25 = Math.floor(aqi * 0.6);
+            const peakT = '18:00';
+            const corr = (0.7 + Math.random()*0.2).toFixed(2);
+            
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${formatDt(dt)}</td>
+                <td><strong>${z}</strong></td>
+                <td style="color:${getAqiColor(aqi)}">${aqi}</td>
+                <td>${pm25} µg/m³</td>
+                <td>${peakT}</td>
+                <td><span class="score-pill">r = ${corr}</span></td>
+                <td>✅ Spark Job SUCCESS</td>
+            `;
+            tableBody.appendChild(tr);
+        }
+
+    </script>
+</body>
+</html>

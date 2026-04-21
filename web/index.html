@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delhi Urban Intelligence Dashboard | BDA Project</title>
+    <meta name="description" content="Multi-source environmental and traffic analytics dashboard for Delhi using PySpark, featuring air quality, weather, and traffic data analysis.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Header -->
+    <header id="main-header">
+        <div class="header-content">
+            <div class="logo-section">
+                <div class="logo-icon">🏙️</div>
+                <div>
+                    <h1>Delhi Urban Intelligence</h1>
+                    <p class="subtitle">Pandas + Scikit-Learn | Multi-Source BDA Analytics Platform</p>
+                </div>
+            </div>
+            <div class="header-meta">
+                <span class="badge" id="badge-spark">🐍 Python/Pandas</span>
+                <span class="badge" id="badge-records">📊 Loading...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Tab Navigation -->
+    <nav id="tab-nav">
+        <div class="tab-container">
+            <button class="tab-btn active" data-tab="overview" id="tab-btn-overview">
+                <span class="tab-icon">🏠</span>Overview
+            </button>
+            <button class="tab-btn" data-tab="airquality" id="tab-btn-airquality">
+                <span class="tab-icon">🌫️</span>Air Quality
+            </button>
+            <button class="tab-btn" data-tab="weather" id="tab-btn-weather">
+                <span class="tab-icon">🌡️</span>Weather
+            </button>
+            <button class="tab-btn" data-tab="traffic" id="tab-btn-traffic">
+                <span class="tab-icon">🚗</span>Traffic
+            </button>
+            <button class="tab-btn" data-tab="correlation" id="tab-btn-correlation">
+                <span class="tab-icon">🔗</span>Correlation
+            </button>
+            <button class="tab-btn" data-tab="pipeline" id="tab-btn-pipeline">
+                <span class="tab-icon">📋</span>Pipeline & ML
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main id="main-content">
+
+        <!-- TAB 1: Overview -->
+        <section class="tab-panel active" id="panel-overview">
+            <div class="kpi-grid" id="kpi-cards"></div>
+            <div class="chart-row">
+                <div class="chart-card" id="overview-chart-card-1">
+                    <h3>📈 Yearly PM2.5 Trend</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-yearly-pm25"></canvas></div>
+                </div>
+                <div class="chart-card" id="overview-chart-card-2">
+                    <h3>🥧 AQI Category Distribution</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-aqi-donut"></canvas></div>
+                </div>
+            </div>
+            <div class="chart-row">
+                <div class="chart-card wide" id="overview-chart-card-3">
+                    <h3>📊 Monthly Pollution Trends (All Pollutants)</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-monthly-overview"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: Air Quality -->
+        <section class="tab-panel" id="panel-airquality">
+            <div class="chart-row">
+                <div class="chart-card wide" id="aq-chart-card-1">
+                    <h3>🌫️ Multi-Pollutant Time Series (PM2.5, PM10, O3, NO2)</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-pollutant-timeseries"></canvas></div>
+                </div>
+            </div>
+            <div class="chart-row">
+                <div class="chart-card" id="aq-chart-card-2">
+                    <h3>🍂 Seasonal Comparison — PM2.5</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-seasonal"></canvas></div>
+                </div>
+                <div class="chart-card" id="aq-chart-card-3">
+                    <h3>📅 Year-over-Year PM2.5</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-yearly-comparison"></canvas></div>
+                </div>
+            </div>
+            <div class="chart-card wide" id="aq-table-card">
+                <h3>💀 Top 20 Worst Pollution Days</h3>
+                <div class="table-wrapper" id="worst-days-table"></div>
+            </div>
+        </section>
+
+        <!-- TAB 3: Weather -->
+        <section class="tab-panel" id="panel-weather">
+            <div class="chart-row">
+                <div class="chart-card" id="wx-chart-card-1">
+                    <h3>🌡️ Monthly Temperature Distribution</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-temp-monthly"></canvas></div>
+                </div>
+                <div class="chart-card" id="wx-chart-card-2">
+                    <h3>☁️ Weather Conditions Frequency</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-weather-conditions"></canvas></div>
+                </div>
+            </div>
+            <div class="chart-row">
+                <div class="chart-card" id="wx-chart-card-3">
+                    <h3>👁️ Monthly Visibility Trends</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-visibility"></canvas></div>
+                </div>
+                <div class="chart-card" id="wx-chart-card-4">
+                    <h3>💨 Wind Speed Analysis</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-wind"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: Traffic -->
+        <section class="tab-panel" id="panel-traffic">
+            <div class="chart-row">
+                <div class="chart-card wide" id="tr-chart-card-1">
+                    <h3>🚗 Top 20 Most Congested Streets (Evening vs Morning)</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-congested-streets"></canvas></div>
+                </div>
+            </div>
+            <div class="chart-row">
+                <div class="chart-card" id="tr-chart-card-2">
+                    <h3>🔀 Morning vs Evening Speed</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-speed-scatter"></canvas></div>
+                </div>
+                <div class="chart-card" id="tr-chart-card-3">
+                    <h3>📊 Speed Distribution</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-speed-distribution"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 5: Correlation Analysis -->
+        <section class="tab-panel" id="panel-correlation">
+            <div class="chart-card wide" id="corr-card-1">
+                <h3>🔗 Correlation Matrix — Air Quality vs Weather</h3>
+                <div id="correlation-matrix"></div>
+            </div>
+            <div class="chart-row">
+                <div class="chart-card" id="corr-card-2">
+                    <h3>🌡️ PM2.5 vs Temperature</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-scatter-temp"></canvas></div>
+                </div>
+                <div class="chart-card" id="corr-card-3">
+                    <h3>💧 PM2.5 vs Humidity</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-scatter-humidity"></canvas></div>
+                </div>
+            </div>
+            <div class="chart-row">
+                <div class="chart-card" id="corr-card-4">
+                    <h3>💨 PM2.5 vs Wind Speed</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-scatter-wind"></canvas></div>
+                </div>
+                <div class="chart-card" id="corr-card-5">
+                    <h3>👁️ PM2.5 vs Visibility</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-scatter-visibility"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 6: Pipeline & ML -->
+        <section class="tab-panel" id="panel-pipeline">
+            <div class="pipeline-section">
+                <div class="chart-card wide" id="pipe-card-1">
+                    <h3>⚙️ Pandas ETL Pipeline Architecture</h3>
+                    <div class="pipeline-flow" id="pipeline-diagram"></div>
+                </div>
+            </div>
+            <div class="chart-row">
+                <div class="chart-card" id="pipe-card-2">
+                    <h3>🤖 ML Model Comparison</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-ml-comparison"></canvas></div>
+                </div>
+                <div class="chart-card" id="pipe-card-3">
+                    <h3>🎯 Actual vs Predicted PM2.5</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-ml-predictions"></canvas></div>
+                </div>
+            </div>
+            <div class="chart-row">
+                <div class="chart-card" id="pipe-card-4">
+                    <h3>🏋️ Feature Importance (Random Forest)</h3>
+                    <div style="position: relative; flex-grow: 1; min-height: 0; width: 100%;"><canvas id="chart-feature-importance"></canvas></div>
+                </div>
+                <div class="chart-card" id="pipe-card-5">
+                    <h3>📋 Data Quality Report</h3>
+                    <div id="data-quality-report"></div>
+                </div>
+            </div>
+            <div class="chart-card wide" id="pipe-card-6">
+                <h3>🔬 BDA Concepts Demonstrated</h3>
+                <div id="bda-concepts"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer id="main-footer">
+        <p>Delhi Urban Intelligence Dashboard — BDA Project | Powered by PySpark + Chart.js</p>
+        <p class="footer-meta" id="footer-meta">Data pipeline generated at: loading...</p>
+    </footer>
+
+    <!-- Data Script (generated by PySpark) -->
+    <script src="../processed_data/dashboard_data.js"></script>
+    <!-- App Scripts -->
+    <script src="js/app.js"></script>
+    <script src="js/charts.js"></script>
+</body>
+</html>
